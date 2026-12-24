@@ -571,13 +571,27 @@
     /* 640 truncated dense screens (4/27 realistic); 1024 + salvage
      * parser + one compact retry is the fix. */
     this.stage1MaxTokens = cfg.stage1MaxTokens || 1024;
-    this.fetchImpl = cfg.fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
+    /* Bind fetch to the global: an unbound window.fetch throws
+     * "Illegal invocation" in browsers (Node tolerates it, which hid
+     * this until the demo UI e2e on 2026-12-24). */
+    this.fetchImpl = cfg.fetchImpl ||
+      (typeof fetch !== 'undefined' ? fetch.bind(global) : null);
     this.snap = cfg.snap !== false; /* snap box to detected UI rectangle */
     /* pixelSource(blob) -> Promise<{data,width,height}|null>; default
      * decodes via canvas in the browser, null elsewhere (Node eval
      * injects raw pixels). */
     this.pixelSource = cfg.pixelSource || null;
+    /* onProgress(phase) optional UI hook: 'transcribing' (stage 1),
+     * 'classifying' (rules / second opinion), 'boxing' (matcher+snap,
+     * risky only), 'done'. Never affects the verdict. */
+    this.onProgress = cfg.onProgress || null;
   }
+
+  VisionPsy2Adapter.prototype._progress = function (phase) {
+    if (this.onProgress) {
+      try { this.onProgress(phase); } catch (e) { /* UI hook must not break analysis */ }
+    }
+  };
 
   VisionPsy2Adapter.prototype._pixels = function (blob) {
     if (this.pixelSource) return this.pixelSource(blob);
@@ -1026,6 +1040,7 @@
     }
     return dataUrlP.then(function (dataUrl) {
       self._dataUrl = dataUrl;
+      self._progress('transcribing');
       /* Stage 1: vision transcription, image before text */
       return doStage1(dataUrl, STAGE1_PROMPT).then(function (p1) {
         timings.stage1Ms = p1.latencyMs;
@@ -1041,6 +1056,7 @@
         });
       });
     }).then(function (p1) {
+      self._progress('classifying');
       transcript = p1.transcript || '';
       elements = p1.elements || [];
       stage1Info = { parseOk: !!p1.parseOk, salvaged: !!p1.salvaged,
@@ -1120,6 +1136,7 @@
         timings: timings
       };
       if (verdict.label === 'none') return out;
+      self._progress('boxing');
       /* Grounding only when risky: stage-1 element first, else one
        * focused grounding call. Safe screens never pay for this. */
       var el = matchElement(elements, verdict.evidence, verdict.label);
@@ -1145,6 +1162,9 @@
         out.boxSource = out.box ? 'grounding_call' : 'none';
         return out;
       });
+    }).then(function (out) {
+      self._progress('done');
+      return out;
     });
   };
 

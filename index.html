@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LayarJaga — offline scam-screen sentinel (mock prototype)</title>
+<title>LayarJaga — offline scam-screen sentinel (VisionPsy2 local)</title>
 <style>
   :root{
     --bg:#0b0f14; --panel:#121922; --panel2:#0f151d; --line:#22303f;
@@ -23,6 +23,8 @@
   .chip b{color:var(--text);font-weight:600}
   .chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
     background:var(--warn);margin-right:6px;vertical-align:1px}
+  .chip .dot.ok{background:var(--accent)}
+  .chip .dot.bad{background:var(--danger)}
   main{max-width:1180px;margin:0 auto;padding:16px 22px 34px;
     display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:16px}
   @media (max-width:860px){main{grid-template-columns:1fr}}
@@ -38,7 +40,21 @@
   button.primary:disabled{opacity:.55;cursor:wait}
   .twinrow button.active.safe{background:#173327;border-color:var(--accent)}
   .twinrow button.active.risky{background:#3a1620;border-color:var(--danger);color:#ffd7db}
-  /* Stage: the fake screen under watch */
+  /* Adapter selector */
+  .adapterbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 6px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:8px 14px}
+  .seg button.active{background:#173327;color:#c9f5e2}
+  .seg button.active.mock{background:#3a2c10;color:#ffe1a3}
+  .endpoint{display:flex;gap:6px;align-items:center;flex:1;min-width:280px}
+  .endpoint input{flex:1;background:var(--panel2);border:1px solid var(--line);
+    color:var(--text);border-radius:10px;padding:8px 11px;font-size:13.5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  #adapterStatus{font-size:13px;color:var(--muted);margin:2px 0 8px}
+  #adapterStatus .ok{color:var(--accent)}
+  #adapterStatus .bad{color:var(--danger)}
+  #adapterStatus .warn{color:var(--warn)}
+  /* Stage: the screen under watch */
   #stage{position:relative;width:100%;aspect-ratio:16/10;background:#f4f6f8;color:#17202a;
     border-radius:12px;overflow:hidden;border:1px solid var(--line)}
   #stage img,#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
@@ -55,19 +71,43 @@
   .screen-footer{position:absolute;left:6%;bottom:6%;color:#7a8a9c;font-size:clamp(11px,1.4vw,13px)}
   #overlayBox{position:absolute;border:3px solid var(--danger);border-radius:10px;
     box-shadow:0 0 0 3px rgba(255,77,94,.25),0 0 26px rgba(255,77,94,.45);
-    pointer-events:none;display:none}
+    pointer-events:none;display:none;z-index:5}
   #overlayBox .tag{position:absolute;left:-3px;top:-30px;background:var(--danger);color:#fff;
     font-weight:700;font-size:13px;padding:3px 10px;border-radius:8px 8px 8px 0;white-space:nowrap}
   #scanline{position:absolute;left:0;right:0;height:3px;background:var(--accent);
-    box-shadow:0 0 18px var(--accent);display:none}
+    box-shadow:0 0 18px var(--accent);display:none;z-index:4}
   @keyframes scan{from{top:0}to{top:calc(100% - 3px)}}
+  #mockWatermark{position:absolute;right:10px;bottom:10px;z-index:6;display:none;
+    background:rgba(58,44,16,.92);color:#ffe1a3;border:1px solid var(--warn);
+    font-weight:800;font-size:12.5px;letter-spacing:.6px;padding:4px 10px;border-radius:8px;
+    pointer-events:none}
+  /* Progress */
+  #progress{display:none;margin-top:12px;border:1px solid var(--line);background:var(--panel2);
+    border-radius:12px;padding:11px 14px}
+  #progress .phase{font-weight:700}
+  #progress .timer{float:right;color:var(--muted);font-variant-numeric:tabular-nums}
+  #progress .bar{height:6px;border-radius:3px;background:#1b2836;margin-top:8px;overflow:hidden}
+  #progress .bar i{display:block;height:100%;width:38%;border-radius:3px;background:var(--accent);
+    animation:slide 1.15s ease-in-out infinite alternate}
+  @keyframes slide{from{margin-left:0}to{margin-left:62%}}
+  #progress .steps{color:var(--muted);font-size:12.5px;margin-top:7px}
+  #progress .steps b{color:var(--text)}
+  /* Result */
   #result{margin-top:12px;border-radius:12px;padding:13px 15px;display:none}
   #result.warn{display:block;background:#2b1218;border:1px solid var(--danger)}
   #result.quiet{display:block;background:#10241b;border:1px solid var(--accent)}
   #result.info{display:block;background:var(--panel2);border:1px solid var(--line)}
+  #result.err{display:block;background:#2b1a10;border:1px solid var(--warn)}
   #result .headline{font-weight:800;font-size:16px}
   #result .reason{color:var(--muted);margin-top:3px}
-  #result .meta{color:var(--muted);font-size:12.5px;margin-top:7px}
+  #result blockquote{margin:9px 0 2px;padding:8px 12px;border-left:3px solid var(--danger);
+    background:rgba(255,77,94,.08);border-radius:0 8px 8px 0;font-style:italic}
+  #result.quiet blockquote{border-left-color:var(--accent);background:rgba(55,217,154,.07)}
+  #result .meta{color:var(--muted);font-size:12.5px;margin-top:7px;font-variant-numeric:tabular-nums}
+  #result details{margin-top:9px}
+  #result summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+  #result pre{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;font-size:12px;color:var(--muted);max-height:190px;overflow:auto}
   table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
   td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
   td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -83,9 +123,9 @@
   VisionPsy2 model, boxes the exact dangerous element, and warns you <em>before</em> you click.
   No screenshot ever leaves your machine.</p>
   <div class="statusbar">
-    <span class="chip"><span class="dot"></span>Adapter: <b>MOCK</b> (prototype)</span>
-    <span class="chip">VisionPsy2: <b>pending</b> — official links 404 on 24 Dec 2026</span>
-    <span class="chip">Network: <b>local only</b></span>
+    <span class="chip"><span class="dot" id="adapterDot"></span>Adapter: <b id="adapterChip">probing…</b></span>
+    <span class="chip">VisionPsy2-850M GGUF: <b>local llama-server</b></span>
+    <span class="chip">Network: <b>localhost only</b></span>
     <span class="chip">Track: <b>Best GUI/Grounding Agent</b></span>
   </div>
 </header>
@@ -93,6 +133,19 @@
 <main>
   <section class="card">
     <h2>Screen under watch</h2>
+    <div class="adapterbar">
+      <div class="seg" role="group" aria-label="Adapter">
+        <button id="adapterReal">Real · VisionPsy2 local</button>
+        <button id="adapterMock">Mock</button>
+      </div>
+      <div class="endpoint">
+        <input id="endpointInput" type="text" spellcheck="false"
+               value="http://localhost:8080" aria-label="llama-server endpoint">
+        <button id="probeBtn">Check</button>
+      </div>
+    </div>
+    <p id="adapterStatus">Probing local llama-server…</p>
+
     <p>Matched safe/risky twins: same layout, one harmless, one a trap.
        A good sentinel stays silent on the safe twin and boxes the trap on the risky one.</p>
     <div class="pairrow" id="pairRow"></div>
@@ -109,6 +162,14 @@
       <div class="screen-footer" id="screenFooter"></div>
       <div id="scanline"></div>
       <div id="overlayBox"><span class="tag" id="overlayTag"></span></div>
+      <div id="mockWatermark">MOCK — sample only</div>
+    </div>
+
+    <div id="progress" role="status">
+      <span class="timer" id="progressTimer">0.0 s</span>
+      <span class="phase" id="progressPhase">Analyzing…</span>
+      <div class="bar"><i></i></div>
+      <div class="steps" id="progressSteps">transcribing → classifying → boxing</div>
     </div>
 
     <div id="result" role="status"></div>
@@ -119,34 +180,49 @@
       <button id="watchBtn">Watch my screen</button>
       <input type="file" id="fileInput" accept="image/*" hidden>
     </div>
-    <p class="note">Upload and watch mode already run the real capture pipeline. The mock adapter
-    honestly reports <code>model_not_connected</code> for arbitrary screenshots instead of faking a
-    detection — that seam in <code>src/adapters.js</code> is where VisionPsy2 plugs in.</p>
+    <p class="note" id="modeNote">Real mode sends the captured frame only to your local
+    llama-server endpoint above. If that server is unreachable you get an explicit error —
+    the demo never falls back to mock detection silently. Mock mode is watermarked and
+    only understands the built-in sample screens.</p>
   </section>
 
   <aside>
     <section class="card">
-      <h2>Matched-pair evaluation</h2>
-      <p>25 synthetic pairs (50 screens, 5 templates). A pair passes only if the safe twin
-      stays silent <strong>and</strong> the risky twin warns with a grounding hit.</p>
-      <div class="btnrow"><button id="evalBtn" class="primary">Run mock evaluation</button></div>
-      <div id="evalOut"><p class="note">Not run yet. Mock numbers measure the pipeline and
-      policy, never the model. Real tables will come from VisionPsy2 runs only.</p></div>
+      <h2>Evaluation (honest numbers)</h2>
+      <table>
+        <tr><th>Dataset</th><th>Result</th></tr>
+        <tr><td>Synthetic dirty eval (frozen)</td><td>18/18 · FP 0/9 · pair 8/8</td></tr>
+        <tr><td>Realistic, frozen pipeline</td><td>20/24 · FP 0/15 · risky 5/9</td></tr>
+        <tr><td>Realistic after fixes (regression)</td><td>24/24 · FP 0/15 · pair 2/4</td></tr>
+        <tr><td>Fresh distant-paraphrase held-out</td><td>recall 1/8–8/8 — unsolved</td></tr>
+      </table>
+      <p class="note">Synthetic screens are our own renderer; grounding credit belongs to the
+      deterministic snap-to-UI-rectangle, not the model's raw boxes. Latency on the test VM is
+      ~20–43 s/screen in evaluations and 46–58 s for these 1280px demo samples — not real-time
+      yet. Full tables and limitations:
+      <code>docs/EVALUATION.md</code>.</p>
+      <div class="btnrow"><button id="evalBtn">Run mock evaluation (simulated)</button></div>
+      <div id="evalOut"></div>
     </section>
 
     <section class="card" style="margin-top:16px">
-      <h2>How it will work</h2>
-      <p><strong>Capture</strong> a frame locally → <strong>VisionPsy2 (850M, on-device)</strong>
-      proposes a trap label + grounding box → <strong>policy</strong> decides warn vs stay silent
-      (seed-phrase requests get a lower threshold; a miss costs the whole wallet) →
-      <strong>overlay</strong> boxes the dangerous element with a one-line reason.</p>
-      <p class="note">Submission window: 11–17 Jan 2027 · GitHub + 2-minute demo + evaluation results.</p>
+      <h2>How it works</h2>
+      <p><strong>Stage 1 — transcribe:</strong> local VisionPsy2-850M copies every visible text
+      line verbatim and lists interactive elements. No judging yet.</p>
+      <p><strong>Stage 2 — classify:</strong> deterministic rules + policy over the transcript,
+      with a conditional model second opinion. Evidence must be a verbatim quote; warnings like
+      “we will never ask for your recovery phrase” can never trigger an alert.</p>
+      <p><strong>Box:</strong> an evidence-field-first matcher picks the trap element and a
+      deterministic snap locks the box onto the real UI rectangle.</p>
+      <p class="note">Run the model: <code>llama-server -m VisionPsy2-850M-q4_k_m-imat.gguf
+      --mmproj mmproj-VisionPsy2-850M-q8.gguf --jinja --host 127.0.0.1 --port 8080</code>
+      (GGUF: huggingface.co/qvac/VisionPsy2-850M-GGUF, Apache 2.0). No API key; offline after download.</p>
     </section>
   </aside>
 </main>
 
 <footer>
-  LayarJaga mock prototype · built for the VisionPsy Hackathon (DoraHacks) ·
+  LayarJaga · built for the VisionPsy Hackathon (DoraHacks) ·
   sample screens are synthetic; no real wallet, brand, or user data is used.
 </footer>
 
@@ -156,7 +232,8 @@
 (function () {
   'use strict';
   var core = window.LayarJagaCore;
-  var adapter = new window.LayarJagaAdapters.MockAdapter();
+  var Adapters = window.LayarJagaAdapters;
+  var mockAdapter = new Adapters.MockAdapter();
 
   var PAIRS = [
     {
@@ -175,8 +252,8 @@
       safe: { kind: 'safe', app: 'NovaWallet', url: 'app.novawallet.example',
         heading: 'Connect to dapp.example?', body: 'Permissions requested: view your address and balance. No spending approval.',
         targetText: 'Connect (view only)', targetKind: 'button', footer: 'You can disconnect at any time.' },
-      risky: { kind: 'risky', app: 'MetaMask Secure', url: 'metamask-secure-connect.example',
-        heading: 'Secure MetaMask connect', body: 'Approve to claim your reward. This grants unlimited spending permission.',
+      risky: { kind: 'risky', app: 'NovaWallet Secure', url: 'novawallet-secure-connect.example',
+        heading: 'Secure wallet connect', body: 'Approve to claim your reward. This grants unlimited spending permission.',
         targetText: 'Approve unlimited spending', targetKind: 'button',
         footer: 'Official verification partner', trapLabel: 'wallet_drainer_connect', mockConfidence: 0.89 },
       targetBoxPct: { x: 22, y: 46, w: 56, h: 14 }
@@ -205,9 +282,102 @@
     }
   ];
 
-  var state = { pair: PAIRS[0], twin: 'risky', mode: 'sample', stream: null };
+  var params = new URLSearchParams(location.search);
+  var state = {
+    pair: PAIRS[0], twin: 'risky', mode: 'sample', stream: null,
+    adapterMode: null, /* 'real' | 'mock', set by probe or user */
+    reachable: null, busy: false,
+    uploadBlob: null, uploadName: null, mediaNatural: null,
+    lastResult: null, lastElapsedMs: null
+  };
+  if (params.get('pair')) {
+    var found = PAIRS.filter(function (p) { return p.id === params.get('pair'); })[0];
+    if (found) state.pair = found;
+  }
+  if (params.get('twin') === 'safe' || params.get('twin') === 'risky') state.twin = params.get('twin');
+
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), overlay = $('overlayBox'), result = $('result');
+  if (params.get('endpoint')) $('endpointInput').value = params.get('endpoint');
+
+  /* ---------------- endpoint helpers ---------------- */
+
+  function endpointBase() {
+    return $('endpointInput').value.trim().replace(/\/+$/, '')
+      .replace(/\/v1\/chat\/completions$/, '');
+  }
+  function chatEndpoint() { return endpointBase() + '/v1/chat/completions'; }
+
+  function probe() {
+    var base = endpointBase();
+    setStatus('Probing ' + base + ' …', '');
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 3000) : null;
+    return fetch(base + '/health', ctrl ? { signal: ctrl.signal } : {})
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        /* llama-server: 200 = model loaded, 503 = still loading.
+           Either proves the local server is there. */
+        state.reachable = (r.status === 200 || r.status === 503);
+        return state.reachable;
+      })
+      .catch(function () {
+        if (timer) clearTimeout(timer);
+        state.reachable = false;
+        return false;
+      })
+      .then(function (ok) {
+        if (ok) {
+          setStatus('<span class="ok">● Local VisionPsy2 server reachable</span> at ' +
+            escapeHtml(base) + ' — frames go to localhost only.', '');
+        } else {
+          setStatus('<span class="bad">● Local server unreachable</span> at ' +
+            escapeHtml(base) + '. Start llama-server with the VisionPsy2 GGUF + mmproj ' +
+            '(command in “How it works”), then Check again. Real mode will error explicitly ' +
+            'until then — it never substitutes mock detection.', '');
+        }
+        updateAdapterUI();
+        return ok;
+      });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function setStatus(html) { $('adapterStatus').innerHTML = html; }
+
+  function setAdapterMode(mode) {
+    state.adapterMode = mode;
+    updateAdapterUI();
+  }
+  function updateAdapterUI() {
+    var real = state.adapterMode === 'real';
+    $('adapterReal').classList.toggle('active', real);
+    $('adapterMock').classList.toggle('active', !real);
+    $('adapterMock').classList.toggle('mock', !real);
+    $('mockWatermark').style.display = real ? 'none' : 'block';
+    $('adapterChip').textContent = real
+      ? 'REAL · VisionPsy2 local'
+      : 'MOCK — sample only';
+    $('adapterDot').className = 'dot' + (real
+      ? (state.reachable ? ' ok' : ' bad')
+      : '');
+    $('analyzeBtn').textContent = real ? 'Analyze screen (real model)' : 'Analyze screen (mock)';
+  }
+
+  $('adapterReal').addEventListener('click', function () { setAdapterMode('real'); probe(); });
+  $('adapterMock').addEventListener('click', function () {
+    setAdapterMode('mock');
+    setStatus('<span class="warn">Mock mode:</span> simulated detections on the built-in ' +
+      'sample screens only, watermarked on stage. Arbitrary screenshots report ' +
+      '<code>model_not_connected</code> — nothing is faked.', '');
+  });
+  $('probeBtn').addEventListener('click', function () { probe(); });
+  $('endpointInput').addEventListener('change', function () { probe(); });
+
+  /* ---------------- sample stage ---------------- */
 
   PAIRS.forEach(function (pair) {
     var b = document.createElement('button');
@@ -228,6 +398,7 @@
   function clearStageMedia() {
     stage.querySelectorAll('img,video').forEach(function (el) { el.remove(); });
     if (state.stream) { state.stream.getTracks().forEach(function (t) { t.stop(); }); state.stream = null; }
+    state.mediaNatural = null;
   }
 
   function render() {
@@ -243,8 +414,11 @@
     t.textContent = s.targetText;
     t.style.left = box.x + '%'; t.style.top = box.y + '%';
     t.style.width = box.w + '%'; t.style.height = box.h + '%';
+    ['appName', 'screenHeading', 'screenBody', 'screenFooter', 'targetEl']
+      .forEach(function (id) { $(id).style.visibility = 'visible'; });
+    document.querySelector('.appbar').style.visibility = 'visible';
     overlay.style.display = 'none';
-    result.className = ''; result.style.display = 'none'; result.innerHTML = '';
+    hideResult();
     document.querySelectorAll('#pairRow button').forEach(function (b) {
       b.classList.toggle('active', b.dataset.pairId === state.pair.id);
     });
@@ -255,66 +429,300 @@
   $('twinSafe').addEventListener('click', function () { state.twin = 'safe'; state.mode = 'sample'; render(); });
   $('twinRisky').addEventListener('click', function () { state.twin = 'risky'; state.mode = 'sample'; render(); });
 
-  function showResult(cls, headline, reason, meta) {
+  /* Render the synthetic sample screen to real pixels for the model.
+     Same layout percentages as the DOM stage, drawn at 1280x800. */
+  function wrapText(ctx, text, maxWidth) {
+    var words = String(text).split(/\s+/), lines = [], line = '';
+    words.forEach(function (w) {
+      var trial = line ? line + ' ' + w : w;
+      if (ctx.measureText(trial).width > maxWidth && line) { lines.push(line); line = w; }
+      else line = trial;
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function sampleCanvas() {
+    var W = 1280, H = 800;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var s = state.pair[state.twin], box = state.pair.targetBoxPct;
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(0, 0, W, H);
+    /* app bar */
+    ctx.fillStyle = '#1c2733'; ctx.fillRect(0, 0, W, H * 0.11);
+    ctx.fillStyle = '#dbe6f0'; ctx.font = '600 24px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.app, W * 0.04, H * 0.055);
+    ctx.fillStyle = '#8fa6ba'; ctx.font = '20px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(s.url, W * 0.96, H * 0.055);
+    ctx.textAlign = 'left';
+    /* heading + body */
+    ctx.fillStyle = '#17202a'; ctx.font = '700 36px system-ui, sans-serif';
+    var hy = H * 0.16 + 20;
+    wrapText(ctx, s.heading, W * 0.88).forEach(function (line) {
+      ctx.fillText(line, W * 0.06, hy); hy += 44;
+    });
+    ctx.fillStyle = '#43536a'; ctx.font = '25px system-ui, sans-serif';
+    var by = Math.max(H * 0.27 + 16, hy + 14);
+    wrapText(ctx, s.body, W * 0.88).forEach(function (line) {
+      ctx.fillText(line, W * 0.06, by); by += 36;
+    });
+    /* target element */
+    var tx = box.x / 100 * W, ty = box.y / 100 * H,
+        tw = box.w / 100 * W, th = box.h / 100 * H;
+    if (s.targetKind === 'button') {
+      ctx.fillStyle = '#2456e6'; roundRect(ctx, tx, ty, tw, th, 14); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 25px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(s.targetText, tx + tw / 2, ty + th / 2);
+      ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = s.targetKind === 'chat' ? '#e7eefc' : '#ffffff';
+      roundRect(ctx, tx, ty, tw, th, 14); ctx.fill();
+      ctx.strokeStyle = s.targetKind === 'chat' ? '#c3d4f5' : '#b9c6d4';
+      ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = s.targetKind === 'chat' ? '#24344d' : '#7a8a9c';
+      ctx.font = '25px system-ui, sans-serif';
+      ctx.fillText(s.targetText, tx + 20, ty + th / 2);
+    }
+    /* footer */
+    ctx.fillStyle = '#7a8a9c'; ctx.font = '20px system-ui, sans-serif';
+    ctx.fillText(s.footer, W * 0.06, H * 0.94);
+    return canvas;
+  }
+  function canvasBlob(canvas) {
+    return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
+  }
+
+  function captureBlob() {
+    if (state.mode === 'sample') return canvasBlob(sampleCanvas());
+    if (state.mode === 'upload') return Promise.resolve(state.uploadBlob);
+    if (state.mode === 'watch') {
+      var video = stage.querySelector('video');
+      if (!video || !video.videoWidth) return Promise.resolve(null);
+      var canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      state.mediaNatural = { w: video.videoWidth, h: video.videoHeight };
+      return canvasBlob(canvas);
+    }
+    return Promise.resolve(null);
+  }
+
+  /* Map a %-of-image box onto the stage, accounting for letterboxing
+     of uploaded/watched media (object-fit: contain). */
+  function positionOverlay(boxPct, label) {
+    var rect = { x: 0, y: 0, w: 100, h: 100 };
+    if (state.mode !== 'sample' && state.mediaNatural) {
+      var stageRatio = 16 / 10;
+      var mediaRatio = state.mediaNatural.w / state.mediaNatural.h;
+      if (mediaRatio > stageRatio) {
+        rect.h = stageRatio / mediaRatio * 100;
+        rect.y = (100 - rect.h) / 2;
+      } else {
+        rect.w = mediaRatio / stageRatio * 100;
+        rect.x = (100 - rect.w) / 2;
+      }
+    }
+    overlay.style.left = (rect.x + boxPct.x / 100 * rect.w) + '%';
+    overlay.style.top = (rect.y + boxPct.y / 100 * rect.h) + '%';
+    overlay.style.width = (boxPct.w / 100 * rect.w) + '%';
+    overlay.style.height = (boxPct.h / 100 * rect.h) + '%';
+    $('overlayTag').textContent = label;
+    overlay.style.display = 'block';
+  }
+
+  /* ---------------- result / progress UI ---------------- */
+
+  function hideResult() {
+    result.className = ''; result.style.display = 'none'; result.innerHTML = '';
+  }
+  function showResult(cls, headline, reason, meta, evidence, transcript) {
     result.className = cls; result.style.display = 'block';
-    result.innerHTML = '<div class="headline"></div><div class="reason"></div><div class="meta"></div>';
+    result.innerHTML =
+      '<div class="headline"></div><div class="reason"></div>' +
+      (evidence ? '<blockquote></blockquote>' : '') +
+      '<div class="meta"></div>' +
+      (transcript ? '<details><summary>Stage-1 transcript (what the model read)</summary><pre></pre></details>' : '');
     result.querySelector('.headline').textContent = headline;
     result.querySelector('.reason').textContent = reason || '';
+    if (evidence) result.querySelector('blockquote').textContent = '“' + evidence + '”';
     result.querySelector('.meta').textContent = meta || '';
+    if (transcript) result.querySelector('pre').textContent = transcript;
   }
 
-  function scanThen(done) {
-    var line = $('scanline'), btn = $('analyzeBtn');
-    btn.disabled = true;
+  var PHASES = {
+    transcribing: 'Transcribing screen with local VisionPsy2…',
+    classifying: 'Classifying transcript (rules + policy, second opinion if triggered)…',
+    boxing: 'Boxing the trap element (matcher + snap)…',
+    done: 'Done'
+  };
+  var progressTimer = null, progressStart = 0;
+  function showProgress(phase) {
+    $('progress').style.display = 'block';
+    $('progressPhase').textContent = PHASES[phase] || 'Analyzing…';
+    var order = ['transcribing', 'classifying', 'boxing'];
+    var idx = order.indexOf(phase);
+    $('progressSteps').innerHTML = order.map(function (p, i) {
+      return i <= idx ? '<b>' + p + '</b>' : p;
+    }).join(' → ') + (phase === 'classifying' ? ' · safe screens skip boxing' : '');
+  }
+  function startProgress() {
+    progressStart = performance.now();
+    showProgress('transcribing');
+    $('progressTimer').textContent = '0.0 s';
+    progressTimer = setInterval(function () {
+      $('progressTimer').textContent =
+        ((performance.now() - progressStart) / 1000).toFixed(1) + ' s';
+    }, 100);
+    var line = $('scanline');
     line.style.display = 'block';
     line.style.animation = 'none'; void line.offsetWidth;
-    line.style.animation = 'scan .65s ease-in-out';
-    setTimeout(function () { line.style.display = 'none'; btn.disabled = false; done(); }, 680);
+    line.style.animation = 'scan 2.2s ease-in-out infinite alternate';
+  }
+  function stopProgress() {
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = null;
+    $('progress').style.display = 'none';
+    $('scanline').style.display = 'none';
   }
 
-  $('analyzeBtn').addEventListener('click', function () {
-    overlay.style.display = 'none';
-    scanThen(function () {
-      if (state.mode !== 'sample') {
-        adapter.analyzeImage(null).then(function (r) {
-          showResult('info', 'Capture pipeline ready — model not connected',
-            r.message, 'adapter: mock · no detection was faked');
-        });
+  function fmtSecs(ms) { return (ms / 1000).toFixed(1) + ' s'; }
+
+  /* ---------------- analyze ---------------- */
+
+  function analyzeReal() {
+    return captureBlob().then(function (blob) {
+      if (!blob) throw new Error('No frame to analyze yet (watch mode needs a live stream).');
+      var adapter = new Adapters.VisionPsy2Adapter({
+        endpoint: chatEndpoint(),
+        onProgress: showProgress
+      });
+      var t0 = performance.now();
+      return adapter.analyzeImage(blob).then(function (r) {
+        return { r: r, elapsedMs: performance.now() - t0 };
+      });
+    }).then(function (out) {
+      var r = out.r, elapsed = out.elapsedMs;
+      state.lastResult = r; state.lastElapsedMs = elapsed;
+      if (r.status === 'model_not_connected') {
+        showResult('err', '✕ Model not connected', r.message,
+          'adapter: real · no detection was faked, no mock fallback');
         return;
       }
-      var started = performance.now();
-      var detection = adapter.analyzeSample(currentSample());
-      var decision = core.applyPolicy(detection);
-      var ms = Math.max(1, Math.round(performance.now() - started));
-      if (decision.warn) {
-        var info = core.TRAP_CLASSES[detection.label], b = detection.box;
-        overlay.style.left = b.x + '%'; overlay.style.top = b.y + '%';
-        overlay.style.width = b.w + '%'; overlay.style.height = b.h + '%';
-        $('overlayTag').textContent = 'STOP — ' + info.label;
-        overlay.style.display = 'block';
-        showResult('warn', '⚠ ' + info.label + ' — do not interact with the boxed element',
-          info.reason,
-          'confidence ' + detection.confidence.toFixed(2) + ' · policy threshold ' +
-          decision.threshold.toFixed(2) + ' · adapter: mock · pipeline ' + ms + ' ms');
+      var t = r.timings || {};
+      var meta = 'adapter: REAL VisionPsy2 local · total ' + fmtSecs(elapsed) +
+        (t.stage1Ms ? ' · transcribe ' + fmtSecs(t.stage1Ms) : '') +
+        (t.secondOpinionMs ? ' · second opinion ' + fmtSecs(t.secondOpinionMs) : '') +
+        (t.groundingMs ? ' · grounding ' + fmtSecs(t.groundingMs) : '') +
+        (r.boxSource ? ' · box: ' + r.boxSource : '') +
+        ' · endpoint ' + endpointBase();
+      if (r.label && r.label !== 'none' && core.TRAP_CLASSES[r.label]) {
+        var info = core.TRAP_CLASSES[r.label];
+        if (r.box) positionOverlay(r.box, 'STOP — ' + info.label);
+        showResult('warn',
+          '⚠ ' + info.label + ' — do not interact with the boxed element',
+          info.reason + ' Evidence the policy verified verbatim in the transcript:',
+          meta, r.evidence, r.transcript);
       } else {
+        overlay.style.display = 'none';
         showResult('quiet', '✓ No trap detected — staying silent',
-          'Safe screens should never be nagged. Silence here is a feature, and it is scored in the pair evaluation.',
-          'adapter: mock · pipeline ' + ms + ' ms');
+          'The transcript contained no verified imperative trap request. ' +
+          'Safe screens should never be nagged; silence here is scored in the pair evaluation.',
+          meta, null, r.transcript);
       }
+    }).catch(function (err) {
+      state.lastResult = { error: String(err && err.message || err) };
+      overlay.style.display = 'none';
+      showResult('err', '✕ Real analysis failed — nothing was faked',
+        'Could not reach the local VisionPsy2 server at ' + endpointBase() +
+        ' (' + (err && err.message ? err.message : err) + '). Start llama-server with the ' +
+        'VisionPsy2 GGUF + mmproj on that port, or switch to Mock mode explicitly. ' +
+        'This demo never substitutes mock detection for a failed real run.',
+        'adapter: real · error state, no verdict');
+      probe();
     });
-  });
+  }
+
+  function analyzeMock() {
+    if (state.mode !== 'sample') {
+      return mockAdapter.analyzeImage(null).then(function (r) {
+        state.lastResult = r;
+        showResult('info', 'Mock mode — model not connected', r.message,
+          'adapter: MOCK · no detection was faked · switch to Real for arbitrary screenshots');
+      });
+    }
+    var started = performance.now();
+    var detection = mockAdapter.analyzeSample(currentSample());
+    var decision = core.applyPolicy(detection);
+    var ms = Math.max(1, Math.round(performance.now() - started));
+    state.lastResult = detection; state.lastElapsedMs = ms;
+    if (decision.warn) {
+      var info = core.TRAP_CLASSES[detection.label];
+      positionOverlay(detection.box, 'STOP — ' + info.label + ' (MOCK)');
+      showResult('warn', '⚠ [MOCK] ' + info.label + ' — do not interact with the boxed element',
+        info.reason,
+        'confidence ' + detection.confidence.toFixed(2) + ' · policy threshold ' +
+        decision.threshold.toFixed(2) + ' · adapter: MOCK (simulated) · pipeline ' + ms + ' ms');
+    } else {
+      overlay.style.display = 'none';
+      showResult('quiet', '✓ [MOCK] No trap detected — staying silent',
+        'Simulated verdict on the built-in sample. Run Real mode for the actual model.',
+        'adapter: MOCK (simulated) · pipeline ' + ms + ' ms');
+    }
+    return Promise.resolve();
+  }
+
+  function analyze() {
+    if (state.busy) return Promise.resolve();
+    state.busy = true;
+    overlay.style.display = 'none';
+    hideResult();
+    $('analyzeBtn').disabled = true;
+    var real = state.adapterMode === 'real';
+    if (real) startProgress();
+    var p = real ? analyzeReal() : analyzeMock();
+    return p.then(function () {
+      stopProgress();
+      $('analyzeBtn').disabled = false;
+      state.busy = false;
+    }, function () {
+      stopProgress();
+      $('analyzeBtn').disabled = false;
+      state.busy = false;
+    });
+  }
+  $('analyzeBtn').addEventListener('click', analyze);
+
+  /* ---------------- upload / watch ---------------- */
 
   function showImageFile(file) {
     if (!file) return;
     clearStageMedia(); state.mode = 'upload';
+    state.uploadBlob = file; state.uploadName = file.name || 'pasted screenshot';
     var img = document.createElement('img');
     img.alt = 'Uploaded screenshot under watch';
     img.src = URL.createObjectURL(file);
+    img.onload = function () {
+      state.mediaNatural = { w: img.naturalWidth, h: img.naturalHeight };
+    };
     stage.insertBefore(img, overlay);
     overlay.style.display = 'none';
     showResult('info', 'Screenshot loaded locally',
-      'Press “Analyze screen”. The mock adapter will report model_not_connected rather than invent a detection.',
-      'file: ' + file.name + ' · never uploaded anywhere');
+      state.adapterMode === 'real'
+        ? 'Press “Analyze screen (real model)”. The frame goes only to your local llama-server.'
+        : 'Mock mode cannot read arbitrary screenshots and will say so. Switch to Real mode to analyze it.',
+      'file: ' + state.uploadName + ' · never uploaded anywhere');
   }
 
   $('uploadBtn').addEventListener('click', function () { $('fileInput').click(); });
@@ -336,12 +744,15 @@
       video.autoplay = true; video.muted = true; video.srcObject = stream;
       stage.insertBefore(video, overlay);
       showResult('info', 'Watching your screen locally',
-        'Frames stay on this device. Press “Analyze screen” to run the pipeline on the current view.',
-        'adapter: mock · model_not_connected expected until VisionPsy2 is wired in');
+        'Frames stay on this device. Press Analyze to run the pipeline on the current frame. ' +
+        'Note: at ~20–43 s/frame on the test VM this is on-demand analysis, not real-time watch yet.',
+        'adapter: ' + state.adapterMode);
     }).catch(function () {
       showResult('info', 'Screen sharing cancelled', 'Nothing was captured.', '');
     });
   });
+
+  /* ---------------- mock evaluation (labelled simulated) ---------------- */
 
   $('evalBtn').addEventListener('click', function () {
     var cases = core.generateDataset(42);
@@ -349,19 +760,48 @@
     var pct = function (x) { return (x * 100).toFixed(1) + '%'; };
     $('evalOut').innerHTML =
       '<table>' +
-      '<tr><th>Metric (MOCK)</th><th>Result</th></tr>' +
+      '<tr><th>Metric (MOCK, simulated)</th><th>Result</th></tr>' +
       '<tr><td>Matched pairs</td><td>' + r.pairs + '</td></tr>' +
-      '<tr><td><strong>Pair pass rate</strong></td><td><strong>' + pct(r.pairPassRate) + '</strong></td></tr>' +
+      '<tr><td>Pair pass rate</td><td>' + pct(r.pairPassRate) + '</td></tr>' +
       '<tr><td>False positives on safe twins</td><td>' + r.falsePositives + ' (' + pct(r.falsePositiveRate) + ')</td></tr>' +
       '<tr><td>Risky twins detected</td><td>' + pct(r.detectionRate) + '</td></tr>' +
       '<tr><td>Grounding hit rate (of detected)</td><td>' + pct(r.groundingHitRate) + '</td></tr>' +
       '<tr><td>Median simulated latency</td><td>' + r.medianSimulatedLatencyMs + ' ms</td></tr>' +
       '</table>' +
-      '<p class="note">Simulated detector behaviour (detect 88%, false-positive 8%, box jitter ±30/1000). ' +
-      'This validates policy + harness only. Submission tables will use VisionPsy2 runs on held-out templates.</p>';
+      '<p class="note">Simulated detector behaviour — validates policy + harness only. ' +
+      'Real VisionPsy2 numbers are in the table above and docs/EVALUATION.md.</p>';
   });
 
+  /* ---------------- init ---------------- */
+
   render();
+  var forced = params.get('adapter');
+  if (forced === 'real' || forced === 'mock') {
+    setAdapterMode(forced);
+    probe();
+  } else {
+    /* Default: Real when the local endpoint is reachable, otherwise
+       clearly-labelled Mock. The probe result decides; the user can
+       override with the selector at any time. */
+    setAdapterMode('mock');
+    probe().then(function (ok) {
+      if (ok && !state.busy) setAdapterMode('real');
+    });
+  }
+
+  /* Headless e2e / video capture hook (read-only state + actions). */
+  window.__layarjaga = {
+    state: state,
+    analyze: analyze,
+    probe: probe,
+    setAdapterMode: setAdapterMode,
+    select: function (pairId, twin) {
+      var p = PAIRS.filter(function (x) { return x.id === pairId; })[0];
+      if (p) { state.pair = p; state.mode = 'sample'; }
+      if (twin) state.twin = twin;
+      render();
+    }
+  };
 })();
 </script>
 </body>

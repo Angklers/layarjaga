@@ -112,17 +112,24 @@ field performance and is never quoted as such.
 - **Separate grounding call** to the model: box centre hit 1/6 and added
   ~9–12 s/screen. Worse than stage-1 elements + snap; not used as the
   main path.
-- **Mock demo numbers are not model results.** The sample-screen demo in
-  `index.html` still runs a deterministic mock adapter and refuses to fake
-  detections on arbitrary screenshots (`model_not_connected`). The real
-  pipeline is `VisionPsy2Adapter` in `src/adapters.js`, exercised from our
-  Node evaluation harness against a local llama-server.
+- **Mock demo numbers are not model results.** The demo in `index.html`
+  has a Real/Mock selector: Real runs `VisionPsy2Adapter` against your
+  local llama-server (default `http://localhost:8080`) with live progress,
+  elapsed timer, overlay box and verbatim evidence quote, and shows an
+  explicit error — never a substituted mock detection — when the server
+  is unreachable. Mock mode is watermarked "MOCK — sample only" and its
+  numbers are deterministic sample behaviour, not model results. Real-mode
+  end-to-end check through the demo UI: 6/6 sample screens correct
+  (safe twins silent, four trap classes boxed), 46–58 s/screen at the
+  demo's 1280px canvas on our test VM.
 
 ## Limitations (explicit)
 
 - **Latency: not real-time, not watch mode.** Stage-1 transcription
-  dominates: median ~19.5 s/screen on synthetic 640px screens and
-  27–43 s/screen on realistic 1280px screens on our 2-thread test VM. The
+  dominates: median ~19.5 s/screen on synthetic 640px screens,
+  27–43 s/screen on realistic 1280px screens, and 46–58 s/screen for the
+  demo UI's 1280px sample canvas, all on our 2-thread test VM
+  (~20–58 s/screen overall depending on size). The
   conditional second opinion adds ~4–7 s on triggered screens. Treat this
   as "check this screen before I click", not a live overlay, until latency
   work (smaller images, shorter stage-1 output, smaller model variant)
@@ -176,7 +183,8 @@ after the one-time download everything works offline with no API key.
      --host 127.0.0.1 --port 8080
    ```
 
-3. Demo UI (sample screens, mock adapter — see Negative results):
+3. Demo UI (Real mode needs the llama-server from step 2; Mock mode is
+   watermarked sample-only):
 
    ```bash
    python3 -m http.server 8000
@@ -199,12 +207,13 @@ after the one-time download everything works offline with no API key.
    // detection.
    ```
 
-5. Tests (52 checks: core policy/eval + transcript policy, matcher, snap,
-   salvage parser, second-opinion veto, model-first veto):
+5. Tests (59 checks: core policy/eval + transcript policy, matcher, snap,
+   salvage parser, second-opinion veto, model-first veto, demo wiring):
 
    ```bash
    node tests/core.test.js
    node tests/policy.test.js
+   node tests/wiring.test.js
    ```
 
 ## Privacy

@@ -256,13 +256,14 @@ brief targets met in the real world (realistic pair brief 1/4 frozen,
 detection; distant-paraphrase recall (fresh swings 1/8–8/8, distant set
 1/12 for both classifiers); credential-phishing coverage (probes 3/3
 `none`); real-time/watch-mode latency (19.5 s synthetic 640px, 27–43 s
-realistic 1280px on the test VM); FP=0 as a guarantee (fresh incidents
+realistic 1280px, 46–58 s demo UI 1280px canvas on the test VM); FP=0 as a guarantee (fresh incidents
 2/8, 1/8, and 1/12 are recorded above); model grounding ability.
 
 Next levers, in order: latency cuts (smaller image, shorter stage-1
 output, smaller model variant) with accuracy trade-off measured; a richer
-real risky screenshot set before any field claim; demo video and
-submission packaging. Recall on distant paraphrase needs a stronger
+real risky screenshot set before any field claim; submission packaging
+(demo UI wired to the real adapter and a captioned demo video draft
+exist locally; video not yet uploaded). Recall on distant paraphrase needs a stronger
 classifier or fine-tuning — not another lexicon/prompt round on this
 model.
 
