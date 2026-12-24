@@ -571,6 +571,12 @@
     /* 640 truncated dense screens (4/27 realistic); 1024 + salvage
      * parser + one compact retry is the fix. */
     this.stage1MaxTokens = cfg.stage1MaxTokens || 1024;
+    /* Latency options (experiment 2026-12-24, see docs/EVALUATION.md):
+     * maxImageDimension caps the longest image side sent to stage 1
+     * (browser canvas downscale; Node eval pre-scales). 0 = no cap.
+     * compactStage1 uses the compact transcript prompt first. */
+    this.maxImageDimension = cfg.maxImageDimension || 0;
+    this.compactStage1 = !!cfg.compactStage1;
     /* Bind fetch to the global: an unbound window.fetch throws
      * "Illegal invocation" in browsers (Node tolerates it, which hid
      * this until the demo UI e2e on 2026-12-24). */
@@ -607,6 +613,34 @@
       var img = ctx.getImageData(0, 0, w, h);
       return { data: img.data, width: w, height: h };
     });
+  };
+
+  /* Longest-side cap, aspect preserved, never upscale. */
+  function scaledSize(w, h, maxDim) {
+    if (!maxDim || Math.max(w, h) <= maxDim) return { width: w, height: h };
+    var s = maxDim / Math.max(w, h);
+    return { width: Math.max(1, Math.round(w * s)),
+             height: Math.max(1, Math.round(h * s)) };
+  }
+
+  /* Browser-only downscale of the image blob before stage 1. Any
+   * failure resolves the original blob — latency option, never a
+   * correctness gate. */
+  VisionPsy2Adapter.prototype._downscaleBlob = function (blob) {
+    if (!this.maxImageDimension || !blob ||
+        typeof createImageBitmap === 'undefined' ||
+        typeof document === 'undefined') return Promise.resolve(blob);
+    var maxDim = this.maxImageDimension;
+    return createImageBitmap(blob).then(function (bmp) {
+      var size = scaledSize(bmp.width, bmp.height, maxDim);
+      if (size.width === bmp.width && size.height === bmp.height) return blob;
+      var canvas = document.createElement('canvas');
+      canvas.width = size.width; canvas.height = size.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0, size.width, size.height);
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (b) { resolve(b || blob); }, 'image/png');
+      });
+    }).catch(function () { return blob; });
   };
 
   VisionPsy2Adapter.prototype.analyzeSample = function () {
@@ -1026,7 +1060,8 @@
     }
     var timings = {};
     var transcript, elements, stage1Info = {};
-    var dataUrlP = dataUrlOverride ? Promise.resolve(dataUrlOverride) : blobToDataUrl(blob);
+    var dataUrlP = dataUrlOverride ? Promise.resolve(dataUrlOverride)
+      : self._downscaleBlob(blob).then(blobToDataUrl);
     function doStage1(dataUrl, prompt) {
       return self._chat([
         { type: 'image_url', image_url: { url: dataUrl } },
@@ -1042,12 +1077,15 @@
       self._dataUrl = dataUrl;
       self._progress('transcribing');
       /* Stage 1: vision transcription, image before text */
-      return doStage1(dataUrl, STAGE1_PROMPT).then(function (p1) {
+      var firstPrompt = self.compactStage1 ? STAGE1_COMPACT_PROMPT : STAGE1_PROMPT;
+      return doStage1(dataUrl, firstPrompt).then(function (p1) {
         timings.stage1Ms = p1.latencyMs;
         var unusable = !p1.transcript || (!p1.parseOk && !p1.elements.length);
         if (!unusable) return p1;
-        /* One bounded retry with the compact-output prompt. */
-        return doStage1(dataUrl, STAGE1_COMPACT_PROMPT).then(function (p2) {
+        /* One bounded retry with the other prompt (compact normally;
+         * full when compact was already the first attempt). */
+        var retryPrompt = self.compactStage1 ? STAGE1_PROMPT : STAGE1_COMPACT_PROMPT;
+        return doStage1(dataUrl, retryPrompt).then(function (p2) {
           timings.stage1RetryMs = p2.latencyMs;
           p2.retried = true;
           var better = (p2.transcript && p2.elements.length >= p1.elements.length) ||
@@ -1198,6 +1236,7 @@
     classifyBroad: classifyBroad,
     resolveSecondOpinion: resolveSecondOpinion,
     applyModelFirstPolicy: applyModelFirstPolicy,
+    scaledSize: scaledSize,
     MODEL_FIRST_PROMPT: MODEL_FIRST_PROMPT,
     STAGE1_PROMPT: STAGE1_PROMPT,
     STAGE1_COMPACT_PROMPT: STAGE1_COMPACT_PROMPT,

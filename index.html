@@ -198,8 +198,9 @@
       </table>
       <p class="note">Synthetic screens are our own renderer; grounding credit belongs to the
       deterministic snap-to-UI-rectangle, not the model's raw boxes. Latency on the test VM is
-      ~20–43 s/screen in evaluations and 46–58 s for these 1280px demo samples — not real-time
-      yet. Full tables and limitations:
+      ~14–23 s/screen for these demo samples after the adopted 640px image cap
+      (median 15.6 s; 39.2 s median before the cap) — still not real-time.
+      Full tables and limitations:
       <code>docs/EVALUATION.md</code>.</p>
       <div class="btnrow"><button id="evalBtn">Run mock evaluation (simulated)</button></div>
       <div id="evalOut"></div>
@@ -606,6 +607,10 @@
       if (!blob) throw new Error('No frame to analyze yet (watch mode needs a live stream).');
       var adapter = new Adapters.VisionPsy2Adapter({
         endpoint: chatEndpoint(),
+        /* Adopted 2026-12-24 latency config: cap longest side at
+         * 640px before stage 1 (demo median 39.2s -> 15.6s on the
+         * test VM, demo 6/6 and dirty eval 18/18 FP 0 preserved). */
+        maxImageDimension: 640,
         onProgress: showProgress
       });
       var t0 = performance.now();
@@ -745,7 +750,7 @@
       stage.insertBefore(video, overlay);
       showResult('info', 'Watching your screen locally',
         'Frames stay on this device. Press Analyze to run the pipeline on the current frame. ' +
-        'Note: at ~20–43 s/frame on the test VM this is on-demand analysis, not real-time watch yet.',
+        'Note: at ~14–23 s/frame on the test VM (640px cap) this is on-demand analysis, not real-time watch yet.',
         'adapter: ' + state.adapterMode);
     }).catch(function () {
       showResult('info', 'Screen sharing cancelled', 'Nothing was captured.', '');

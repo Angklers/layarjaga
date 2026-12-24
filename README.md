@@ -120,20 +120,27 @@ field performance and is never quoted as such.
   is unreachable. Mock mode is watermarked "MOCK — sample only" and its
   numbers are deterministic sample behaviour, not model results. Real-mode
   end-to-end check through the demo UI: 6/6 sample screens correct
-  (safe twins silent, four trap classes boxed), 46–58 s/screen at the
-  demo's 1280px canvas on our test VM.
+  (safe twins silent, four trap classes boxed). Latency experiment
+  2026-12-24 (prompt cache disabled, warm-up excluded): capping the
+  longest image side at 640px before stage 1 cut the demo median from
+  39.2 s (1280px) to 15.6 s (range 14.0–23.1 s) with demo 6/6, dirty
+  eval 18/18, FP 0/9 and box centre 9/9 preserved, so the demo now
+  ships `maxImageDimension: 640`. A 512px cap was slightly faster
+  (13.7 s) but not adopted — marginal gain against small-text OCR risk
+  on real screens. Compact stage-1 prompt, 4 threads, ctx 2048/batch
+  1024, and the official VisionPsy2-490M GGUF were all measured and
+  rejected (no gain, slower, no gain, and 3/6 with heading-only
+  transcripts respectively).
 
 ## Limitations (explicit)
 
 - **Latency: not real-time, not watch mode.** Stage-1 transcription
-  dominates: median ~19.5 s/screen on synthetic 640px screens,
-  27–43 s/screen on realistic 1280px screens, and 46–58 s/screen for the
-  demo UI's 1280px sample canvas, all on our 2-thread test VM
-  (~20–58 s/screen overall depending on size). The
-  conditional second opinion adds ~4–7 s on triggered screens. Treat this
-  as "check this screen before I click", not a live overlay, until latency
-  work (smaller images, shorter stage-1 output, smaller model variant)
-  lands and is measured.
+  dominates. With the adopted 640px image cap: demo median 15.6 s/screen
+  (14.0–23.1 s), dirty synthetic eval median 23.2 s/screen (safe screens
+  pay the conditional second opinion, ~8–9 s when triggered), all on
+  our 2-thread test VM. Historical uncapped figures: 39.2 s median demo
+  at 1280px, 43.1 s realistic at 1280px, 46–58 s demo UI before the cap.
+  Treat this as "check this screen before I click", not a live overlay.
 - **Distant-paraphrase recall is unsolved.** When trap wording sits far
   from known verb/object families ("front the gas money", "talangi ongkos
   kirim", "eja kode enam angka"), fresh held-out risky recall swung
@@ -179,8 +186,10 @@ after the one-time download everything works offline with no API key.
    ```bash
    llama-server -m models/VisionPsy2-850M-q4_k_m-imat.gguf \
      --mmproj models/mmproj-VisionPsy2-850M-q8.gguf \
-     --jinja -c 4096 -t 2 -b 512 -ub 512 \
+     --jinja -c 4096 -t 2 -b 512 -ub 512 -np 1 \
      --host 127.0.0.1 --port 8080
+   # -np 1: single slot; the default 4 slots fragmented the KV cache
+   # and returned HTTP 500 mid-run in our latency test.
    ```
 
 3. Demo UI (Real mode needs the llama-server from step 2; Mock mode is
@@ -197,7 +206,8 @@ after the one-time download everything works offline with no API key.
    ```js
    const { VisionPsy2Adapter } = require('./src/adapters.js');
    const adapter = new VisionPsy2Adapter({
-     endpoint: 'http://127.0.0.1:8080/v1/chat/completions'
+     endpoint: 'http://127.0.0.1:8080/v1/chat/completions',
+     maxImageDimension: 640 // adopted latency cap, see Limitations
    });
    const result = await adapter.analyzeImage(null, screenshotDataUrl);
    // result: { label, confidence, box, boxSource, evidence, transcript,
@@ -207,7 +217,7 @@ after the one-time download everything works offline with no API key.
    // detection.
    ```
 
-5. Tests (59 checks: core policy/eval + transcript policy, matcher, snap,
+5. Tests (61 checks: core policy/eval + transcript policy, matcher, snap,
    salvage parser, second-opinion veto, model-first veto, demo wiring):
 
    ```bash

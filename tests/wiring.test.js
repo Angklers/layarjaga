@@ -108,6 +108,32 @@ async function main() {
     assert.ok(html.includes('Evidence the policy verified verbatim'));
   });
 
+  /* Latency options: scaledSize cap + compact stage-1 prompt first */
+  check('wiring: scaledSize caps longest side, preserves aspect, never upscales', () => {
+    assert.deepStrictEqual(a.scaledSize(1280, 800, 640), { width: 640, height: 400 });
+    assert.deepStrictEqual(a.scaledSize(432, 768, 640), { width: 360, height: 640 });
+    assert.deepStrictEqual(a.scaledSize(640, 480, 800), { width: 640, height: 480 });
+    assert.deepStrictEqual(a.scaledSize(1280, 800, 0), { width: 1280, height: 800 });
+  });
+  const prompts = [];
+  const compact = new a.VisionPsy2Adapter({
+    endpoint: 'http://local.test/v1/chat/completions', snap: false,
+    compactStage1: true, maxImageDimension: 640,
+    fetchImpl: async (url, opts) => {
+      prompts.push(JSON.parse(opts.body).messages[0].content[1].text);
+      return { ok: true, json: async () => ({ choices: [{ message: { content:
+        JSON.stringify({ transcript: 'Portfolio\nBalance up today',
+          elements: [{ text: 'Home', box: [10, 10, 200, 60] }] }) } }] }) };
+    }
+  });
+  await compact.analyzeImage(null, 'data:image/png;base64,AAAA');
+  check('wiring: compactStage1 sends compact prompt first, options stored', () => {
+    assert.strictEqual(prompts[0], a.STAGE1_COMPACT_PROMPT);
+    assert.strictEqual(compact.maxImageDimension, 640);
+    assert.strictEqual(new a.VisionPsy2Adapter({}).maxImageDimension, 0);
+    assert.strictEqual(new a.VisionPsy2Adapter({}).compactStage1, false);
+  });
+
   console.log('\n' + passed + ' checks passed');
 }
 

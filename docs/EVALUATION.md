@@ -255,12 +255,27 @@ brief targets met in the real world (realistic pair brief 1/4 frozen,
 2/4 regression; grounding 40% frozen); general giveaway/support
 detection; distant-paraphrase recall (fresh swings 1/8–8/8, distant set
 1/12 for both classifiers); credential-phishing coverage (probes 3/3
-`none`); real-time/watch-mode latency (19.5 s synthetic 640px, 27–43 s
-realistic 1280px, 46–58 s demo UI 1280px canvas on the test VM); FP=0 as a guarantee (fresh incidents
+`none`); real-time/watch-mode latency (with adopted 640px image cap:
+demo median 15.6 s, dirty eval median 23.2 s on the test VM; uncapped
+1280px was 39.2 s demo median / 43.1 s realistic / 46–58 s demo UI);
+FP=0 as a guarantee (fresh incidents
 2/8, 1/8, and 1/12 are recorded above); model grounding ability.
 
-Next levers, in order: latency cuts (smaller image, shorter stage-1
-output, smaller model variant) with accuracy trade-off measured; a richer
+Latency experiment 2026-12-24 (prompt cache disabled, warm-up excluded,
+demo 6 + dirty eval 18, adoption rule fixed before running: demo 6/6,
+dirty ≥17/18 FP 0/9, ≥30% median cut): image cap 1280→960→800→640→512
+gave demo medians 39.2→24.0→21.0→15.6→13.7 s, all 6/6 FP 0 box 4/4;
+dirty at cap 640 and 512 both 18/18 FP 0/9 box 9/9 (medians 23.2 s /
+21.7 s, safe screens pay ~8–9 s second opinion). **Adopted: 640px cap**
+(512 rejected as marginal gain vs small-text risk). Rejected levers:
+compact stage-1 prompt (16.8 s, no gain), `-t 4` (23.9 s, slower on
+this shared-CPU VM), ctx 2048 + batch 1024 (16.1 s, no gain), official
+VisionPsy2-490M q4_k_m (15.1 s but 3/6, heading-only transcripts, zero
+elements). Note: llama-server prompt cache is on by default and made a
+repeated screen run in 9.1 s — disable it for honest timing; `-np 1`
+avoids KV-cache fragmentation HTTP 500s across the default 4 slots.
+
+Next levers, in order: a richer
 real risky screenshot set before any field claim; submission packaging
 (demo UI wired to the real adapter and a captioned demo video draft
 exist locally; video not yet uploaded). Recall on distant paraphrase needs a stronger
