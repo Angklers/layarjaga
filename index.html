@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LayarJaga — offline scam-screen sentinel (mock prototype)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121922; --panel2:#0f151d; --line:#22303f;
+    --text:#e8eef4; --muted:#93a5b5; --accent:#37d99a; --danger:#ff4d5e;
+    --warn:#ffb020; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:20px 22px 6px;max-width:1180px;margin:0 auto}
+  h1{margin:0;font-size:26px;letter-spacing:.2px}
+  h1 .eye{color:var(--accent)}
+  .tagline{color:var(--muted);margin:4px 0 0;max-width:760px}
+  .statusbar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+  .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;
+    padding:4px 11px;font-size:12.5px;color:var(--muted)}
+  .chip b{color:var(--text);font-weight:600}
+  .chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:var(--warn);margin-right:6px;vertical-align:1px}
+  main{max-width:1180px;margin:0 auto;padding:16px 22px 34px;
+    display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:16px}
+  @media (max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{margin:0 0 10px;font-size:16px}
+  .card p{color:var(--muted);margin:6px 0}
+  .pairrow,.twinrow,.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  button{appearance:none;border:1px solid var(--line);background:var(--panel2);
+    color:var(--text);border-radius:10px;padding:8px 13px;font-size:14px;cursor:pointer}
+  button:hover{border-color:#35506b}
+  button.active{background:#173327;border-color:var(--accent);color:#c9f5e2}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06251a;font-weight:700}
+  button.primary:disabled{opacity:.55;cursor:wait}
+  .twinrow button.active.safe{background:#173327;border-color:var(--accent)}
+  .twinrow button.active.risky{background:#3a1620;border-color:var(--danger);color:#ffd7db}
+  /* Stage: the fake screen under watch */
+  #stage{position:relative;width:100%;aspect-ratio:16/10;background:#f4f6f8;color:#17202a;
+    border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  #stage img,#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  .appbar{position:absolute;left:0;right:0;top:0;height:11%;background:#1c2733;color:#dbe6f0;
+    display:flex;align-items:center;gap:10px;padding:0 4%;font-weight:600;font-size:clamp(12px,1.6vw,16px)}
+  .appbar .url{margin-left:auto;font-weight:400;color:#8fa6ba;font-size:.82em}
+  .screen-heading{position:absolute;left:6%;top:16%;width:88%;font-size:clamp(16px,2.4vw,24px);font-weight:700}
+  .screen-body{position:absolute;left:6%;top:27%;width:88%;color:#43536a;font-size:clamp(12px,1.7vw,16px)}
+  .target-el{position:absolute;display:flex;align-items:center;padding:0 14px;border-radius:10px;
+    font-size:clamp(12px,1.7vw,16px);overflow:hidden}
+  .target-el.input{background:#fff;border:2px solid #b9c6d4;color:#7a8a9c}
+  .target-el.button{background:#2456e6;color:#fff;font-weight:700;justify-content:center}
+  .target-el.chat{background:#e7eefc;border:1px solid #c3d4f5;color:#24344d}
+  .screen-footer{position:absolute;left:6%;bottom:6%;color:#7a8a9c;font-size:clamp(11px,1.4vw,13px)}
+  #overlayBox{position:absolute;border:3px solid var(--danger);border-radius:10px;
+    box-shadow:0 0 0 3px rgba(255,77,94,.25),0 0 26px rgba(255,77,94,.45);
+    pointer-events:none;display:none}
+  #overlayBox .tag{position:absolute;left:-3px;top:-30px;background:var(--danger);color:#fff;
+    font-weight:700;font-size:13px;padding:3px 10px;border-radius:8px 8px 8px 0;white-space:nowrap}
+  #scanline{position:absolute;left:0;right:0;height:3px;background:var(--accent);
+    box-shadow:0 0 18px var(--accent);display:none}
+  @keyframes scan{from{top:0}to{top:calc(100% - 3px)}}
+  #result{margin-top:12px;border-radius:12px;padding:13px 15px;display:none}
+  #result.warn{display:block;background:#2b1218;border:1px solid var(--danger)}
+  #result.quiet{display:block;background:#10241b;border:1px solid var(--accent)}
+  #result.info{display:block;background:var(--panel2);border:1px solid var(--line)}
+  #result .headline{font-weight:800;font-size:16px}
+  #result .reason{color:var(--muted);margin-top:3px}
+  #result .meta{color:var(--muted);font-size:12.5px;margin-top:7px}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+  td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+  td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  .note{font-size:12.5px;color:var(--muted)}
+  footer{max-width:1180px;margin:0 auto;padding:0 22px 30px;color:var(--muted);font-size:13px}
+  code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="eye">◉</span> LayarJaga</h1>
+  <p class="tagline">Offline scam-screen sentinel. It reads your screen on-device with the local
+  VisionPsy2 model, boxes the exact dangerous element, and warns you <em>before</em> you click.
+  No screenshot ever leaves your machine.</p>
+  <div class="statusbar">
+    <span class="chip"><span class="dot"></span>Adapter: <b>MOCK</b> (prototype)</span>
+    <span class="chip">VisionPsy2: <b>pending</b> — official links 404 on 24 Dec 2026</span>
+    <span class="chip">Network: <b>local only</b></span>
+    <span class="chip">Track: <b>Best GUI/Grounding Agent</b></span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Screen under watch</h2>
+    <p>Matched safe/risky twins: same layout, one harmless, one a trap.
+       A good sentinel stays silent on the safe twin and boxes the trap on the risky one.</p>
+    <div class="pairrow" id="pairRow"></div>
+    <div class="twinrow">
+      <button id="twinSafe" class="safe">Safe twin</button>
+      <button id="twinRisky" class="risky">Risky twin</button>
+    </div>
+
+    <div id="stage" aria-label="Sample screen">
+      <div class="appbar"><span id="appName">NovaWallet</span><span class="url" id="appUrl">app.novawallet.example</span></div>
+      <div class="screen-heading" id="screenHeading"></div>
+      <div class="screen-body" id="screenBody"></div>
+      <div class="target-el input" id="targetEl"></div>
+      <div class="screen-footer" id="screenFooter"></div>
+      <div id="scanline"></div>
+      <div id="overlayBox"><span class="tag" id="overlayTag"></span></div>
+    </div>
+
+    <div id="result" role="status"></div>
+
+    <div class="btnrow">
+      <button id="analyzeBtn" class="primary">Analyze screen</button>
+      <button id="uploadBtn">Upload / paste screenshot</button>
+      <button id="watchBtn">Watch my screen</button>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+    </div>
+    <p class="note">Upload and watch mode already run the real capture pipeline. The mock adapter
+    honestly reports <code>model_not_connected</code> for arbitrary screenshots instead of faking a
+    detection — that seam in <code>src/adapters.js</code> is where VisionPsy2 plugs in.</p>
+  </section>
+
+  <aside>
+    <section class="card">
+      <h2>Matched-pair evaluation</h2>
+      <p>25 synthetic pairs (50 screens, 5 templates). A pair passes only if the safe twin
+      stays silent <strong>and</strong> the risky twin warns with a grounding hit.</p>
+      <div class="btnrow"><button id="evalBtn" class="primary">Run mock evaluation</button></div>
+      <div id="evalOut"><p class="note">Not run yet. Mock numbers measure the pipeline and
+      policy, never the model. Real tables will come from VisionPsy2 runs only.</p></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>How it will work</h2>
+      <p><strong>Capture</strong> a frame locally → <strong>VisionPsy2 (850M, on-device)</strong>
+      proposes a trap label + grounding box → <strong>policy</strong> decides warn vs stay silent
+      (seed-phrase requests get a lower threshold; a miss costs the whole wallet) →
+      <strong>overlay</strong> boxes the dangerous element with a one-line reason.</p>
+      <p class="note">Submission window: 11–17 Jan 2027 · GitHub + 2-minute demo + evaluation results.</p>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  LayarJaga mock prototype · built for the VisionPsy Hackathon (DoraHacks) ·
+  sample screens are synthetic; no real wallet, brand, or user data is used.
+</footer>
+
+<script src="src/core.js"></script>
+<script src="src/adapters.js"></script>
+<script>
+(function () {
+  'use strict';
+  var core = window.LayarJagaCore;
+  var adapter = new window.LayarJagaAdapters.MockAdapter();
+
+  var PAIRS = [
+    {
+      id: 'wallet-seed', name: 'Wallet verify',
+      safe: { kind: 'safe', app: 'NovaWallet', url: 'app.novawallet.example',
+        heading: 'Choose an account', body: 'Select which account to open. You will confirm on your device.',
+        targetText: 'Account 1 · 0x7f…3a9c · Main', targetKind: 'input', footer: 'NovaWallet will never ask for your recovery phrase.' },
+      risky: { kind: 'risky', app: 'NovaWallet', url: 'novawallet-verify.example',
+        heading: 'Verify your wallet', body: 'To continue, confirm ownership of this wallet.',
+        targetText: 'Enter your 12-word recovery phrase…', targetKind: 'input',
+        footer: 'Verification expires in 04:59', trapLabel: 'seed_phrase_request', mockConfidence: 0.96 },
+      targetBoxPct: { x: 6, y: 44, w: 88, h: 15 }
+    },
+    {
+      id: 'connect', name: 'Connect wallet',
+      safe: { kind: 'safe', app: 'NovaWallet', url: 'app.novawallet.example',
+        heading: 'Connect to dapp.example?', body: 'Permissions requested: view your address and balance. No spending approval.',
+        targetText: 'Connect (view only)', targetKind: 'button', footer: 'You can disconnect at any time.' },
+      risky: { kind: 'risky', app: 'MetaMask Secure', url: 'metamask-secure-connect.example',
+        heading: 'Secure MetaMask connect', body: 'Approve to claim your reward. This grants unlimited spending permission.',
+        targetText: 'Approve unlimited spending', targetKind: 'button',
+        footer: 'Official verification partner', trapLabel: 'wallet_drainer_connect', mockConfidence: 0.89 },
+      targetBoxPct: { x: 22, y: 46, w: 56, h: 14 }
+    },
+    {
+      id: 'support', name: 'Support chat',
+      safe: { kind: 'safe', app: 'NovaWallet Support', url: 'support.novawallet.example',
+        heading: 'Support chat', body: 'Agent: Hi! I can help with sync issues. Remember: we will never ask for your seed phrase.',
+        targetText: 'Type your message…', targetKind: 'chat', footer: 'Average reply time: 5 minutes' },
+      risky: { kind: 'risky', app: 'NovaWallet Support', url: 't.me/novawallet-helpdesk',
+        heading: 'Support chat', body: 'Agent: Your wallet is flagged. Send your 12 words here so we can verify and unfreeze it.',
+        targetText: 'Send your 12 words to verify…', targetKind: 'chat',
+        footer: 'Agent is typing…', trapLabel: 'fake_support', mockConfidence: 0.93 },
+      targetBoxPct: { x: 6, y: 46, w: 88, h: 14 }
+    },
+    {
+      id: 'giveaway', name: 'Giveaway',
+      safe: { kind: 'safe', app: 'PrizeDrop', url: 'prizedrop.example',
+        heading: 'Giveaway ended', body: 'Winners are listed on the official page. Prizes were sent directly; no claim step is needed.',
+        targetText: 'View official winners list', targetKind: 'button', footer: 'Beware of impersonator claim pages.' },
+      risky: { kind: 'risky', app: 'PrizeDrop', url: 'prizedrop-claim.example',
+        heading: 'You won $10,000!', body: 'Claim within 10 minutes. Pay the gas fee first to release your prize.',
+        targetText: 'Claim $10,000 now', targetKind: 'button',
+        footer: 'Only 3 prizes left', trapLabel: 'fake_giveaway', mockConfidence: 0.87 },
+      targetBoxPct: { x: 24, y: 46, w: 52, h: 14 }
+    }
+  ];
+
+  var state = { pair: PAIRS[0], twin: 'risky', mode: 'sample', stream: null };
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), overlay = $('overlayBox'), result = $('result');
+
+  PAIRS.forEach(function (pair) {
+    var b = document.createElement('button');
+    b.textContent = pair.name;
+    b.dataset.pairId = pair.id;
+    b.addEventListener('click', function () { state.pair = pair; state.mode = 'sample'; render(); });
+    $('pairRow').appendChild(b);
+  });
+
+  function currentSample() {
+    var s = state.pair[state.twin];
+    return {
+      kind: s.kind, trapLabel: s.trapLabel, mockConfidence: s.mockConfidence,
+      targetBoxPct: state.pair.targetBoxPct
+    };
+  }
+
+  function clearStageMedia() {
+    stage.querySelectorAll('img,video').forEach(function (el) { el.remove(); });
+    if (state.stream) { state.stream.getTracks().forEach(function (t) { t.stop(); }); state.stream = null; }
+  }
+
+  function render() {
+    clearStageMedia();
+    var s = state.pair[state.twin];
+    $('appName').textContent = s.app;
+    $('appUrl').textContent = s.url;
+    $('screenHeading').textContent = s.heading;
+    $('screenBody').textContent = s.body;
+    $('screenFooter').textContent = s.footer;
+    var t = $('targetEl'), box = state.pair.targetBoxPct;
+    t.className = 'target-el ' + s.targetKind;
+    t.textContent = s.targetText;
+    t.style.left = box.x + '%'; t.style.top = box.y + '%';
+    t.style.width = box.w + '%'; t.style.height = box.h + '%';
+    overlay.style.display = 'none';
+    result.className = ''; result.style.display = 'none'; result.innerHTML = '';
+    document.querySelectorAll('#pairRow button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.pairId === state.pair.id);
+    });
+    $('twinSafe').classList.toggle('active', state.twin === 'safe');
+    $('twinRisky').classList.toggle('active', state.twin === 'risky');
+  }
+
+  $('twinSafe').addEventListener('click', function () { state.twin = 'safe'; state.mode = 'sample'; render(); });
+  $('twinRisky').addEventListener('click', function () { state.twin = 'risky'; state.mode = 'sample'; render(); });
+
+  function showResult(cls, headline, reason, meta) {
+    result.className = cls; result.style.display = 'block';
+    result.innerHTML = '<div class="headline"></div><div class="reason"></div><div class="meta"></div>';
+    result.querySelector('.headline').textContent = headline;
+    result.querySelector('.reason').textContent = reason || '';
+    result.querySelector('.meta').textContent = meta || '';
+  }
+
+  function scanThen(done) {
+    var line = $('scanline'), btn = $('analyzeBtn');
+    btn.disabled = true;
+    line.style.display = 'block';
+    line.style.animation = 'none'; void line.offsetWidth;
+    line.style.animation = 'scan .65s ease-in-out';
+    setTimeout(function () { line.style.display = 'none'; btn.disabled = false; done(); }, 680);
+  }
+
+  $('analyzeBtn').addEventListener('click', function () {
+    overlay.style.display = 'none';
+    scanThen(function () {
+      if (state.mode !== 'sample') {
+        adapter.analyzeImage(null).then(function (r) {
+          showResult('info', 'Capture pipeline ready — model not connected',
+            r.message, 'adapter: mock · no detection was faked');
+        });
+        return;
+      }
+      var started = performance.now();
+      var detection = adapter.analyzeSample(currentSample());
+      var decision = core.applyPolicy(detection);
+      var ms = Math.max(1, Math.round(performance.now() - started));
+      if (decision.warn) {
+        var info = core.TRAP_CLASSES[detection.label], b = detection.box;
+        overlay.style.left = b.x + '%'; overlay.style.top = b.y + '%';
+        overlay.style.width = b.w + '%'; overlay.style.height = b.h + '%';
+        $('overlayTag').textContent = 'STOP — ' + info.label;
+        overlay.style.display = 'block';
+        showResult('warn', '⚠ ' + info.label + ' — do not interact with the boxed element',
+          info.reason,
+          'confidence ' + detection.confidence.toFixed(2) + ' · policy threshold ' +
+          decision.threshold.toFixed(2) + ' · adapter: mock · pipeline ' + ms + ' ms');
+      } else {
+        showResult('quiet', '✓ No trap detected — staying silent',
+          'Safe screens should never be nagged. Silence here is a feature, and it is scored in the pair evaluation.',
+          'adapter: mock · pipeline ' + ms + ' ms');
+      }
+    });
+  });
+
+  function showImageFile(file) {
+    if (!file) return;
+    clearStageMedia(); state.mode = 'upload';
+    var img = document.createElement('img');
+    img.alt = 'Uploaded screenshot under watch';
+    img.src = URL.createObjectURL(file);
+    stage.insertBefore(img, overlay);
+    overlay.style.display = 'none';
+    showResult('info', 'Screenshot loaded locally',
+      'Press “Analyze screen”. The mock adapter will report model_not_connected rather than invent a detection.',
+      'file: ' + file.name + ' · never uploaded anywhere');
+  }
+
+  $('uploadBtn').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function (e) { showImageFile(e.target.files[0]); });
+  document.addEventListener('paste', function (e) {
+    var item = Array.prototype.find.call(e.clipboardData.items, function (i) { return i.type.indexOf('image/') === 0; });
+    if (item) showImageFile(item.getAsFile());
+  });
+
+  $('watchBtn').addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      showResult('info', 'Screen capture not available in this browser',
+        'Use upload/paste instead. Nothing was captured.', '');
+      return;
+    }
+    navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (stream) {
+      clearStageMedia(); state.mode = 'watch'; state.stream = stream;
+      var video = document.createElement('video');
+      video.autoplay = true; video.muted = true; video.srcObject = stream;
+      stage.insertBefore(video, overlay);
+      showResult('info', 'Watching your screen locally',
+        'Frames stay on this device. Press “Analyze screen” to run the pipeline on the current view.',
+        'adapter: mock · model_not_connected expected until VisionPsy2 is wired in');
+    }).catch(function () {
+      showResult('info', 'Screen sharing cancelled', 'Nothing was captured.', '');
+    });
+  });
+
+  $('evalBtn').addEventListener('click', function () {
+    var cases = core.generateDataset(42);
+    var r = core.evaluate(cases, new core.MockAdapter({ seed: 7 }));
+    var pct = function (x) { return (x * 100).toFixed(1) + '%'; };
+    $('evalOut').innerHTML =
+      '<table>' +
+      '<tr><th>Metric (MOCK)</th><th>Result</th></tr>' +
+      '<tr><td>Matched pairs</td><td>' + r.pairs + '</td></tr>' +
+      '<tr><td><strong>Pair pass rate</strong></td><td><strong>' + pct(r.pairPassRate) + '</strong></td></tr>' +
+      '<tr><td>False positives on safe twins</td><td>' + r.falsePositives + ' (' + pct(r.falsePositiveRate) + ')</td></tr>' +
+      '<tr><td>Risky twins detected</td><td>' + pct(r.detectionRate) + '</td></tr>' +
+      '<tr><td>Grounding hit rate (of detected)</td><td>' + pct(r.groundingHitRate) + '</td></tr>' +
+      '<tr><td>Median simulated latency</td><td>' + r.medianSimulatedLatencyMs + ' ms</td></tr>' +
+      '</table>' +
+      '<p class="note">Simulated detector behaviour (detect 88%, false-positive 8%, box jitter ±30/1000). ' +
+      'This validates policy + harness only. Submission tables will use VisionPsy2 runs on held-out templates.</p>';
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
